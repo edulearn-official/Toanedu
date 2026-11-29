@@ -870,32 +870,38 @@ async function aiReadGeminiStream(response, onText) {
                 const payload = line.slice(5).trim();
                 if (!payload || payload === "[DONE]") continue;
 
-                let json;
-                try {
-                    json = JSON.parse(payload);
-                } catch (e) {
-                    // Mảnh JSON chưa đủ ký tự, giữ lại trong buffer để ghép tiếp ở chunk sau
-                    buffer = ev + "\n\n" + buffer;
-                    break;
-                }
-
-                if (json.error) {
-                    throw new Error(json.error.message || "Lỗi API");
-                }
-                const cand = json.candidates?.[0];
-                if (!cand) continue;
-                if (cand.finishReason) finishReason = cand.finishReason;
-                const piece = (cand.content?.parts || [])
-                    .filter((p) => !p.thought)
-                    .map((p) => p.text || "")
-                    .join("");
-                if (piece) {
-                    fullText += piece;
-                    onText(fullText);
-                }
-            }
-            return { text: fullText.trim(), finishReason };
+let json;
+        try {
+          json = JSON.parse(payload);
+        } catch (e) {
+          // Mảnh JSON chưa đủ ký tự, giữ lại trong buffer để ghép tiếp ở chunk sau
+          buffer = ev + "\n\n" + buffer;
+          broken = true;
+          break;
         }
+
+        if (json.error) {
+          throw new Error(json.error.message || "Lỗi API");
+        }
+        const cand = json.candidates?.[0];
+        if (!cand) continue;
+        if (cand.finishReason) finishReason = cand.finishReason;
+        const piece = (cand.content?.parts || [])
+          .filter((p) => !p.thought)
+          .map((p) => p.text || "")
+          .join("");
+        if (piece) {
+          fullText += piece;
+          onText(fullText);
+        }
+      }
+
+      if (broken) break;
+    }
+  }
+
+  return { text: fullText.trim(), finishReason };
+}
 
         function aiQuickAsk(text, switchMode) {
             if (aiBusy) { showToast('⏳ AI đang trả lời, em đợi chút nhé'); return; }
