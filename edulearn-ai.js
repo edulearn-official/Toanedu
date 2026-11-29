@@ -862,6 +862,7 @@ async function aiReadGeminiStream(response, onText) {
         buffer += decoder.decode(value, { stream: true });
         const events = buffer.split(/\r?\n\r?\n/);
         buffer = events.pop();
+        let broken = false;
         for (const ev of events) {
             const dataLines = ev.split(/\r?\n/).filter((l) => l.startsWith("data:"));
             if (!dataLines.length) continue;
@@ -870,328 +871,328 @@ async function aiReadGeminiStream(response, onText) {
                 const payload = line.slice(5).trim();
                 if (!payload || payload === "[DONE]") continue;
 
-let json;
-        try {
-          json = JSON.parse(payload);
-        } catch (e) {
-          // Mảnh JSON chưa đủ ký tự, giữ lại trong buffer để ghép tiếp ở chunk sau
-          buffer = ev + "\n\n" + buffer;
-          broken = true;
-          break;
-        }
+                let json;
+                try {
+                    json = JSON.parse(payload);
+                } catch (e) {
+                    // Mảnh JSON chưa đủ ký tự, giữ lại trong buffer để ghép tiếp ở chunk sau
+                    buffer = ev + "\n\n" + buffer;
+                    broken = true;
+                    break;
+                }
 
-        if (json.error) {
-          throw new Error(json.error.message || "Lỗi API");
-        }
-        const cand = json.candidates?.[0];
-        if (!cand) continue;
-        if (cand.finishReason) finishReason = cand.finishReason;
-        const piece = (cand.content?.parts || [])
-          .filter((p) => !p.thought)
-          .map((p) => p.text || "")
-          .join("");
-        if (piece) {
-          fullText += piece;
-          onText(fullText);
-        }
-      }
+                if (json.error) {
+                    throw new Error(json.error.message || "Lỗi API");
+                }
+                const cand = json.candidates?.[0];
+                if (!cand) continue;
+                if (cand.finishReason) finishReason = cand.finishReason;
+                const piece = (cand.content?.parts || [])
+                    .filter((p) => !p.thought)
+                    .map((p) => p.text || "")
+                    .join("");
+                if (piece) {
+                    fullText += piece;
+                    onText(fullText);
+                }
+            }
 
-      if (broken) break;
+            if (broken) break;
+        }
     }
-  }
 
-  return { text: fullText.trim(), finishReason };
+    return { text: fullText.trim(), finishReason };
 }
 
-        function aiQuickAsk(text, switchMode) {
-            if (aiBusy) { showToast('⏳ AI đang trả lời, em đợi chút nhé'); return; }
-            if (switchMode) setAIAnswerMode(switchMode);
-            const input = document.getElementById('aiChatInput');
-            if (!input) return;
-            input.value = text;
-            sendAIChatMessage();
-        }
+function aiQuickAsk(text, switchMode) {
+    if (aiBusy) { showToast('⏳ AI đang trả lời, em đợi chút nhé'); return; }
+    if (switchMode) setAIAnswerMode(switchMode);
+    const input = document.getElementById('aiChatInput');
+    if (!input) return;
+    input.value = text;
+    sendAIChatMessage();
+}
 
-        // Dãy nút "hỏi tiếp" dưới câu trả lời mới nhất
-        function attachAIFollowUps(bubble, question) {
-            document.querySelectorAll('#aiChatMessages .ai-followups').forEach(el => el.remove());
-            const wrap = document.createElement('div');
-            wrap.className = 'ai-followups mt-2 flex flex-wrap gap-1.5';
-            const items = aiAnswerMode === 'hint'
-                ? [
-                    ['💡 Gợi ý thêm', () => aiQuickAsk('Em vẫn chưa nghĩ ra, cho em thêm một gợi ý nữa nhé (đừng nêu đáp án).')],
-                    ['✅ Em thử làm, thầy/cô kiểm tra giúp', () => { const i = document.getElementById('aiChatInput'); if (i) { i.value = 'Em làm như sau: '; i.focus(); } }],
-                    ['📘 Xem lời giải đầy đủ', () => aiQuickAsk('Cho em xem lời giải đầy đủ của bài này.', 'full')]
-                ]
-                : [
-                    ['🔍 Giải thích kỹ hơn', () => aiQuickAsk('Em chưa hiểu rõ, thầy/cô giải thích kỹ hơn từng bước giúp em, chỗ nào khó thì lấy ví dụ đơn giản.')],
-                    ['🎯 Cho bài tương tự', () => aiQuickAsk('Cho em một bài tương tự (cùng dạng, đổi số) để em tự luyện, chưa cần đưa đáp án.')],
-                    ['📌 Công thức cần nhớ', () => aiQuickAsk('Tóm tắt ngắn gọn các công thức / kiến thức cần nhớ để làm dạng bài này.')],
-                    ['✅ Kiểm tra lại đáp án', () => aiQuickAsk('Thầy/cô kiểm tra lại kết quả vừa rồi thật cẩn thận bằng một cách khác (thế ngược hoặc thử giá trị) và cho em biết có sai sót không.')]
-                ];
-            items.forEach(([label, fn]) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                btn.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50 transition';
-                btn.textContent = label;
-                btn.onclick = fn;
-                wrap.appendChild(btn);
-            });
-            bubble.appendChild(wrap);
-        }
+// Dãy nút "hỏi tiếp" dưới câu trả lời mới nhất
+function attachAIFollowUps(bubble, question) {
+    document.querySelectorAll('#aiChatMessages .ai-followups').forEach(el => el.remove());
+    const wrap = document.createElement('div');
+    wrap.className = 'ai-followups mt-2 flex flex-wrap gap-1.5';
+    const items = aiAnswerMode === 'hint'
+        ? [
+            ['💡 Gợi ý thêm', () => aiQuickAsk('Em vẫn chưa nghĩ ra, cho em thêm một gợi ý nữa nhé (đừng nêu đáp án).')],
+            ['✅ Em thử làm, thầy/cô kiểm tra giúp', () => { const i = document.getElementById('aiChatInput'); if (i) { i.value = 'Em làm như sau: '; i.focus(); } }],
+            ['📘 Xem lời giải đầy đủ', () => aiQuickAsk('Cho em xem lời giải đầy đủ của bài này.', 'full')]
+        ]
+        : [
+            ['🔍 Giải thích kỹ hơn', () => aiQuickAsk('Em chưa hiểu rõ, thầy/cô giải thích kỹ hơn từng bước giúp em, chỗ nào khó thì lấy ví dụ đơn giản.')],
+            ['🎯 Cho bài tương tự', () => aiQuickAsk('Cho em một bài tương tự (cùng dạng, đổi số) để em tự luyện, chưa cần đưa đáp án.')],
+            ['📌 Công thức cần nhớ', () => aiQuickAsk('Tóm tắt ngắn gọn các công thức / kiến thức cần nhớ để làm dạng bài này.')],
+            ['✅ Kiểm tra lại đáp án', () => aiQuickAsk('Thầy/cô kiểm tra lại kết quả vừa rồi thật cẩn thận bằng một cách khác (thế ngược hoặc thử giá trị) và cho em biết có sai sót không.')]
+        ];
+    items.forEach(([label, fn]) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white text-slate-600 border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 hover:bg-indigo-50 transition';
+        btn.textContent = label;
+        btn.onclick = fn;
+        wrap.appendChild(btn);
+    });
+    bubble.appendChild(wrap);
+}
 
-        function clearAIChat() {
-            if (aiBusy) { stopAIChat(); }
-            aiChatHistory = [];
-            aiLastTurn = null;
-            const list = document.getElementById('aiChatMessages');
-            if (list) {
-                list.innerHTML = '<div class="flex justify-start"><div class="chat-message text-left max-w-[100%] bg-white border border-slate-200 rounded-2xl rounded-tl-md px-4 py-3.5 text-sm leading-relaxed">Đã bắt đầu cuộc trò chuyện mới. Em cần hỏi gì nào?</div></div>';
-            }
-            clearAIPendingImages(true);
-        }
+function clearAIChat() {
+    if (aiBusy) { stopAIChat(); }
+    aiChatHistory = [];
+    aiLastTurn = null;
+    const list = document.getElementById('aiChatMessages');
+    if (list) {
+        list.innerHTML = '<div class="flex justify-start"><div class="chat-message text-left max-w-[100%] bg-white border border-slate-200 rounded-2xl rounded-tl-md px-4 py-3.5 text-sm leading-relaxed">Đã bắt đầu cuộc trò chuyện mới. Em cần hỏi gì nào?</div></div>';
+    }
+    clearAIPendingImages(true);
+}
 
-        async function sendAIChatMessage(event) {
-            event?.preventDefault();
-            if (aiBusy) return;   // đang có câu hỏi chạy: bỏ qua lần gửi chồng (Enter nhiều lần)
-            const input = document.getElementById('aiChatInput');
-            const send = document.getElementById('aiChatSend');
-            const question = input?.value.trim() || '';
-            const images = aiPendingImages.slice();
-            if ((!question && !images.length) || !send) return;
+async function sendAIChatMessage(event) {
+    event?.preventDefault();
+    if (aiBusy) return;   // đang có câu hỏi chạy: bỏ qua lần gửi chồng (Enter nhiều lần)
+    const input = document.getElementById('aiChatInput');
+    const send = document.getElementById('aiChatSend');
+    const question = input?.value.trim() || '';
+    const images = aiPendingImages.slice();
+    if ((!question && !images.length) || !send) return;
 
-            const apiKey = getGeminiKey();
-            if (!apiKey && !GEMINI_PROXY_URL) {
-                appendAIChatMessage('⚠️ Chưa có Gemini API Key. Bấm nút "API Key" ở khung Trợ lý AI Xác suất (hoặc gán GEMINI_API_KEY trong file) rồi thử lại.', 'assistant', true);
-                return;
-            }
+    const apiKey = getGeminiKey();
+    if (!apiKey && !GEMINI_PROXY_URL) {
+        appendAIChatMessage('⚠️ Chưa có Gemini API Key. Bấm nút "API Key" ở khung Trợ lý AI Xác suất (hoặc gán GEMINI_API_KEY trong file) rồi thử lại.', 'assistant', true);
+        return;
+    }
 
-            if (aiVoiceActive && aiVoiceRecognition) aiVoiceRecognition.stop();
+    if (aiVoiceActive && aiVoiceRecognition) aiVoiceRecognition.stop();
 
-            document.querySelectorAll('#aiChatMessages .ai-followups').forEach(el => el.remove());
-            const userBubble = appendAIChatMessage(question || '📷 Đề bài trong ảnh', 'user');
-            if (userBubble && images.length) {
-                const strip = document.createElement('div');
-                strip.className = 'flex flex-wrap gap-1.5 mt-2';
-                images.forEach(img => {
-                    const thumb = document.createElement('img');
-                    thumb.src = img.preview;
-                    thumb.alt = 'Ảnh đã gửi';
-                    thumb.className = 'w-16 h-16 rounded-lg object-cover border border-white/40';
-                    strip.appendChild(thumb);
-                });
-                userBubble.appendChild(strip);
-            }
+    document.querySelectorAll('#aiChatMessages .ai-followups').forEach(el => el.remove());
+    const userBubble = appendAIChatMessage(question || '📷 Đề bài trong ảnh', 'user');
+    if (userBubble && images.length) {
+        const strip = document.createElement('div');
+        strip.className = 'flex flex-wrap gap-1.5 mt-2';
+        images.forEach(img => {
+            const thumb = document.createElement('img');
+            thumb.src = img.preview;
+            thumb.alt = 'Ảnh đã gửi';
+            thumb.className = 'w-16 h-16 rounded-lg object-cover border border-white/40';
+            strip.appendChild(thumb);
+        });
+        userBubble.appendChild(strip);
+    }
 
-            input.value = '';
-            clearAIPendingImages(false);   // giữ preview cho thumbnail trong bong bóng vừa gửi
-            aiStopRequested = false;
-            aiBusy = true;
-            send.disabled = true;
-            send.classList.add('hidden');
-            document.getElementById('aiChatStop')?.classList.remove('hidden');
-            const pending = appendAIChatMessage('Đang suy nghĩ...', 'assistant', true);
+    input.value = '';
+    clearAIPendingImages(false);   // giữ preview cho thumbnail trong bong bóng vừa gửi
+    aiStopRequested = false;
+    aiBusy = true;
+    send.disabled = true;
+    send.classList.add('hidden');
+    document.getElementById('aiChatStop')?.classList.remove('hidden');
+    const pending = appendAIChatMessage('Đang suy nghĩ...', 'assistant', true);
 
-            // Bong bóng "đang gõ" — cập nhật dần khi AI trả lời
-            let liveRow = null, liveBody = null, lastMathAt = 0, lastShown = '';
-            const liveStrip = t => t.replace(/<<ACTION>>[\s\S]*?(<<END>>|$)/g, '').replace(/<<[A-Z]*$/, '').trim();
-            const ensureLive = () => {
-                if (liveRow) return;
-                pending?.parentElement?.remove();
-                liveRow = document.createElement('div');
-                liveRow.className = 'flex justify-start';
-                const b = document.createElement('div');
-                b.className = 'chat-message max-w-[100%] rounded-2xl rounded-tl-md px-4 py-3.5 text-sm shadow-sm bg-white border border-slate-200 text-slate-700';
-                liveBody = document.createElement('div');
-                b.appendChild(liveBody);
-                liveRow.appendChild(b);
-                document.getElementById('aiChatMessages')?.appendChild(liveRow);
-            };
-            const paintLive = (text, forceMath) => {
-                const shown = liveStrip(text);
-                if (!shown || shown === lastShown) return;
-                lastShown = shown;
-                ensureLive();
-                liveBody.innerHTML = formatAIChatText(shown);
-                const now = Date.now();
-                if ((forceMath || now - lastMathAt > 450) && typeof window.renderMathInElement === 'function') {
-                    lastMathAt = now;
-                    try {
-                        window.renderMathInElement(liveBody, {
-                            delimiters: [
-                                { left: '$$', right: '$$', display: true },
-                                { left: '$', right: '$', display: false },
-                                { left: '\\(', right: '\\)', display: false },
-                                { left: '\\[', right: '\\]', display: true }
-                            ],
-                            throwOnError: false
-                        });
-                    } catch (e) { /* bỏ qua */ }
-                }
-                const list = document.getElementById('aiChatMessages');
-                if (list) list.scrollTop = list.scrollHeight;
-            };
-
-            let reply = '';
-            let finishReason = '';
+    // Bong bóng "đang gõ" — cập nhật dần khi AI trả lời
+    let liveRow = null, liveBody = null, lastMathAt = 0, lastShown = '';
+    const liveStrip = t => t.replace(/<<ACTION>>[\s\S]*?(<<END>>|$)/g, '').replace(/<<[A-Z]*$/, '').trim();
+    const ensureLive = () => {
+        if (liveRow) return;
+        pending?.parentElement?.remove();
+        liveRow = document.createElement('div');
+        liveRow.className = 'flex justify-start';
+        const b = document.createElement('div');
+        b.className = 'chat-message max-w-[100%] rounded-2xl rounded-tl-md px-4 py-3.5 text-sm shadow-sm bg-white border border-slate-200 text-slate-700';
+        liveBody = document.createElement('div');
+        b.appendChild(liveBody);
+        liveRow.appendChild(b);
+        document.getElementById('aiChatMessages')?.appendChild(liveRow);
+    };
+    const paintLive = (text, forceMath) => {
+        const shown = liveStrip(text);
+        if (!shown || shown === lastShown) return;
+        lastShown = shown;
+        ensureLive();
+        liveBody.innerHTML = formatAIChatText(shown);
+        const now = Date.now();
+        if ((forceMath || now - lastMathAt > 450) && typeof window.renderMathInElement === 'function') {
+            lastMathAt = now;
             try {
-                const courseName = coursesData[currentCourseKey]?.name || 'Toán THPT';
-                let appContext = '{}';
-                try { appContext = JSON.stringify(buildAppContextSnapshot()); } catch (e) { appContext = '{}'; }
+                window.renderMathInElement(liveBody, {
+                    delimiters: [
+                        { left: '$$', right: '$$', display: true },
+                        { left: '$', right: '$', display: false },
+                        { left: '\\(', right: '\\)', display: false },
+                        { left: '\\[', right: '\\]', display: true }
+                    ],
+                    throwOnError: false
+                });
+            } catch (e) { /* bỏ qua */ }
+        }
+        const list = document.getElementById('aiChatMessages');
+        if (list) list.scrollTop = list.scrollHeight;
+    };
 
-                const userParts = [{
-                    text: `[DỮ LIỆU THỰC TẾ TRONG APP — chỉ đọc, không được bịa thêm]\n${appContext}\n[HẾT DỮ LIỆU]\n\n[Môn học hiện tại: ${courseName}]\n${question || 'Hãy đọc đề bài trong ảnh và giải giúp em.'}`
-                }];
-                images.forEach(img => userParts.push({ inlineData: { mimeType: img.mimeType, data: img.data } }));
+    let reply = '';
+    let finishReason = '';
+    try {
+        const courseName = coursesData[currentCourseKey]?.name || 'Toán THPT';
+        let appContext = '{}';
+        try { appContext = JSON.stringify(buildAppContextSnapshot()); } catch (e) { appContext = '{}'; }
 
-                const contents = [
-                    ...aiChatHistory.slice(-AI_HISTORY_TURNS).map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: aiTrimHistoryText(m) }] })),
-                    { role: 'user', parts: userParts }
-                ];
+        const userParts = [{
+            text: `[DỮ LIỆU THỰC TẾ TRONG APP — chỉ đọc, không được bịa thêm]\n${appContext}\n[HẾT DỮ LIỆU]\n\n[Môn học hiện tại: ${courseName}]\n${question || 'Hãy đọc đề bài trong ảnh và giải giúp em.'}`
+        }];
+        images.forEach(img => userParts.push({ inlineData: { mimeType: img.mimeType, data: img.data } }));
 
-                const isMath = aiLooksLikeMath(question, images.length > 0);
-                const systemText = [
-                    AI_SCOPE_INSTRUCTION,
-                    AI_TEACHING_STYLE,
-                    AI_APP_GUIDE,
-                    AI_GROUNDING_RULES,
-                    AI_TOOL_RULES,
-                    aiAnswerMode === 'hint'
-                        ? 'CHẾ ĐỘ GỢI Ý: chỉ nêu hướng làm và câu hỏi dẫn dắt, TUYỆT ĐỐI không đưa đáp án cuối cùng.'
-                        : 'CHẾ ĐỘ CHI TIẾT: giải đầy đủ từng bước theo cấu trúc đã nêu.'
-                ].join('\n\n');
+        const contents = [
+            ...aiChatHistory.slice(-AI_HISTORY_TURNS).map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: aiTrimHistoryText(m) }] })),
+            { role: 'user', parts: userParts }
+        ];
 
-                const fallbackModels = GEMINI_FALLBACK_MODELS.filter(m => m && m.name);
-                let lastError = null;
-                let gotAnswer = false;
+        const isMath = aiLooksLikeMath(question, images.length > 0);
+        const systemText = [
+            AI_SCOPE_INSTRUCTION,
+            AI_TEACHING_STYLE,
+            AI_APP_GUIDE,
+            AI_GROUNDING_RULES,
+            AI_TOOL_RULES,
+            aiAnswerMode === 'hint'
+                ? 'CHẾ ĐỘ GỢI Ý: chỉ nêu hướng làm và câu hỏi dẫn dắt, TUYỆT ĐỐI không đưa đáp án cuối cùng.'
+                : 'CHẾ ĐỘ CHI TIẾT: giải đầy đủ từng bước theo cấu trúc đã nêu.'
+        ].join('\n\n');
 
-                for (let mi = 0; mi < fallbackModels.length && !gotAnswer; mi++) {
-                    const modelEntry = fallbackModels[mi];
-                    const modelName = modelEntry.name;
+        const fallbackModels = GEMINI_FALLBACK_MODELS.filter(m => m && m.name);
+        let lastError = null;
+        let gotAnswer = false;
 
-                    // Bài toán thì cho AI "nghĩ" trước khi viết → đúng hơn; câu hỏi app thì trả lời ngay
-                    const generationConfig = {
-                        temperature: isMath ? 0.25 : 0.5,
-                        maxOutputTokens: modelEntry.thinking && isMath ? 8192 : 4096
-                    };
-                    if (modelEntry.thinking) {
-                        generationConfig.thinkingConfig = { thinkingBudget: isMath ? (aiAnswerMode === 'hint' ? 1024 : 2048) : 0 };
-                    }
+        for (let mi = 0; mi < fallbackModels.length && !gotAnswer; mi++) {
+            const modelEntry = fallbackModels[mi];
+            const modelName = modelEntry.name;
 
-                    const baseBody = { systemInstruction: { parts: [{ text: systemText }] }, contents, generationConfig };
-                    const useStream = !GEMINI_PROXY_URL;
-                    const endpoint = GEMINI_PROXY_URL
-                        ? GEMINI_PROXY_URL
-                        : `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
-                    const payload = GEMINI_PROXY_URL ? { model: modelName, ...baseBody } : baseBody;
+            // Bài toán thì cho AI "nghĩ" trước khi viết → đúng hơn; câu hỏi app thì trả lời ngay
+            const generationConfig = {
+                temperature: isMath ? 0.25 : 0.5,
+                maxOutputTokens: modelEntry.thinking && isMath ? 8192 : 4096
+            };
+            if (modelEntry.thinking) {
+                generationConfig.thinkingConfig = { thinkingBudget: isMath ? (aiAnswerMode === 'hint' ? 1024 : 2048) : 0 };
+            }
 
-                    const controller = new AbortController();
-                    aiAbortController = controller;
-                    // Chờ byte đầu tối đa 45s (model "nghĩ"), sau đó mỗi đoạn tiếp theo tối đa 30s
-                    let timeoutId = setTimeout(() => controller.abort('timeout'), 45000);
-                    const bump = () => { clearTimeout(timeoutId); timeoutId = setTimeout(() => controller.abort('timeout'), 30000); };
+            const baseBody = { systemInstruction: { parts: [{ text: systemText }] }, contents, generationConfig };
+            const useStream = !GEMINI_PROXY_URL;
+            const endpoint = GEMINI_PROXY_URL
+                ? GEMINI_PROXY_URL
+                : `[https://generativelanguage.googleapis.com/v1beta/models/$](https://generativelanguage.googleapis.com/v1beta/models/$){modelName}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+            const payload = GEMINI_PROXY_URL ? { model: modelName, ...baseBody } : baseBody;
 
-                    try {
-                        const response = await fetch(endpoint, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify(payload),
-                            signal: controller.signal
-                        });
+            const controller = new AbortController();
+            aiAbortController = controller;
+            // Chờ byte đầu tối đa 45s (model "nghĩ"), sau đó mỗi đoạn tiếp theo tối đa 30s
+            let timeoutId = setTimeout(() => controller.abort('timeout'), 45000);
+            const bump = () => { clearTimeout(timeoutId); timeoutId = setTimeout(() => controller.abort('timeout'), 30000); };
 
-                        if (!response.ok) {
-                            clearTimeout(timeoutId);
-                            let msg = `Lỗi API (${response.status})`;
-                            try { const j = await response.json(); msg = j.error?.message || msg; } catch (e) { /* bỏ qua */ }
-                            throw new Error(msg);
-                        }
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    signal: controller.signal
+                });
 
-                        if (useStream && response.body) {
-                            const r = await aiReadGeminiStream(response, t => { bump(); reply = t; paintLive(t, false); });
-                            reply = r.text; finishReason = r.finishReason;
-                        } else {
-                            const json = await response.json();
-                            const cand = json.candidates?.[0] || {};
-                            finishReason = cand.finishReason || '';
-                            reply = (cand.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
-                        }
-                        clearTimeout(timeoutId);
-                        gotAnswer = true;
-                    } catch (err) {
-                        clearTimeout(timeoutId);
-                        if (aiStopRequested) throw new Error('__AI_STOPPED__');
-                        const errText = String(err?.message || err || '').toLowerCase();
-                        const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError' || errText === 'timeout' || errText.includes('abort');
-
-                        // Đã nhận được một phần câu trả lời rồi mới đứt: giữ phần đã có
-                        if (reply && reply.length > 40) { finishReason = finishReason || 'INTERRUPTED'; gotAnswer = true; break; }
-
-                        if (isTimeout) throw new Error('AI phản hồi quá lâu. Em bấm gửi lại giúp thầy/cô nhé.');
-
-                        lastError = err;
-                        const canRetry = /high demand|overloaded|unavailable|no longer available|deprecated|503|429|500|quota|not found|rate/.test(errText);
-                        if (!canRetry) throw err;
-                        reply = '';
-                    }
+                if (!response.ok) {
+                    clearTimeout(timeoutId);
+                    let msg = `Lỗi API (${response.status})`;
+                    try { const j = await response.json(); msg = j.error?.message || msg; } catch (e) { /* bỏ qua */ }
+                    throw new Error(msg);
                 }
 
-                if (!gotAnswer) throw lastError || new Error('Hệ thống AI đang bận, em thử lại sau vài giây nhé.');
-
-                pending?.parentElement?.remove();
-                liveRow?.remove();
-
-                if (!reply) {
-                    const blockers = {
-                        SAFETY: 'Nội dung bị bộ lọc an toàn của Google chặn. Em diễn đạt lại câu hỏi giúp thầy/cô nhé.',
-                        RECITATION: 'Câu trả lời bị chặn vì trùng nội dung có bản quyền. Em hỏi theo cách khác nhé.',
-                        BLOCKLIST: 'Câu hỏi chứa nội dung bị chặn. Em đổi cách hỏi nhé.',
-                        PROHIBITED_CONTENT: 'Câu hỏi chứa nội dung bị chặn. Em đổi cách hỏi nhé.',
-                        MAX_TOKENS: 'Câu trả lời bị cắt vì quá dài. Em bấm gửi lại, mình sẽ viết ngắn hơn.'
-                    };
-                    appendAIChatMessage(blockers[finishReason] || 'Thầy/cô chưa nhận được phản hồi, em thử hỏi lại nhé.', 'assistant', true);
-                    return;
-                }
-
-                const parsedReply = extractAIActions(reply);
-                const shownReply = parsedReply.text || (parsedReply.actions.length ? 'Mình đã mở công cụ minh họa cho em rồi nhé 👇' : reply);
-                const replyBubble = appendAIChatMessage(shownReply, 'assistant');
-                if (replyBubble && parsedReply.actions.length) {
-                    attachAIActionChips(replyBubble, parsedReply.actions);
-                    parsedReply.actions.forEach(runAIAction);
-                }
-                if (replyBubble && (isMath || parsedReply.actions.length)) attachAIFollowUps(replyBubble, question);
-
-                if (finishReason === 'MAX_TOKENS') {
-                    appendAIChatMessage('✂️ Câu trả lời bị cắt do giới hạn độ dài. Em nhắn "viết tiếp" để mình làm nốt nhé.', 'assistant', true);
-                } else if (finishReason === 'INTERRUPTED') {
-                    appendAIChatMessage('⚠️ Kết nối bị gián đoạn nên câu trả lời có thể chưa đủ. Em nhắn "viết tiếp" nhé.', 'assistant', true);
-                }
-                aiChatHistory.push({ role: 'user', content: question ? question + (images.length ? ` (kèm ${images.length} ảnh)` : '') : `Ảnh đề bài (${images.length} ảnh)` }, { role: 'assistant', content: shownReply });
-                aiLastTurn = { question, hadImages: images.length > 0 };
-                try { EduAIBadges.track('answer', { images: images.length, mode: aiAnswerMode, actions: parsedReply.actions.length }); } catch (_) { }
-            } catch (error) {
-                pending?.parentElement?.remove();
-                if (error?.message === '__AI_STOPPED__') {
-                    // Giữ lại phần AI đã viết được trước khi bị dừng
-                    const partial = liveStrip(reply);
-                    liveRow?.remove();
-                    if (partial) {
-                        appendAIChatMessage(partial, 'assistant');
-                        aiChatHistory.push({ role: 'user', content: question || '(ảnh đề bài)' }, { role: 'assistant', content: partial });
-                    }
-                    appendAIChatMessage('⏹️ Đã dừng trả lời theo yêu cầu.', 'assistant', true);
+                if (useStream && response.body) {
+                    const r = await aiReadGeminiStream(response, t => { bump(); reply = t; paintLive(t, false); });
+                    reply = r.text; finishReason = r.finishReason;
                 } else {
-                    liveRow?.remove();
-                    const reason = error?.message || String(error || '') || 'không rõ nguyên nhân';
-                    appendAIChatMessage(`❌ Lỗi kết nối AI: ${reason}`, 'assistant');
+                    const json = await response.json();
+                    const cand = json.candidates?.[0] || {};
+                    finishReason = cand.finishReason || '';
+                    reply = (cand.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
                 }
-            } finally {
-                aiAbortController = null;
-                aiStopRequested = false;
-                aiBusy = false;
-                send.classList.remove('hidden');
-                document.getElementById('aiChatStop')?.classList.add('hidden');
-                send.disabled = false;
-                input?.focus();
+                clearTimeout(timeoutId);
+                gotAnswer = true;
+            } catch (err) {
+                clearTimeout(timeoutId);
+                if (aiStopRequested) throw new Error('__AI_STOPPED__');
+                const errText = String(err?.message || err || '').toLowerCase();
+                const isTimeout = err?.name === 'AbortError' || err?.name === 'TimeoutError' || errText === 'timeout' || errText.includes('abort');
+
+                // Đã nhận được một phần câu trả lời rồi mới đứt: giữ phần đã có
+                if (reply && reply.length > 40) { finishReason = finishReason || 'INTERRUPTED'; gotAnswer = true; break; }
+
+                if (isTimeout) throw new Error('AI phản hồi quá lâu. Em bấm gửi lại giúp thầy/cô nhé.');
+
+                lastError = err;
+                const canRetry = /high demand|overloaded|unavailable|no longer available|deprecated|503|429|500|quota|not found|rate/.test(errText);
+                if (!canRetry) throw err;
+                reply = '';
             }
         }
+
+        if (!gotAnswer) throw lastError || new Error('Hệ thống AI đang bận, em thử lại sau vài giây nhé.');
+
+        pending?.parentElement?.remove();
+        liveRow?.remove();
+
+        if (!reply) {
+            const blockers = {
+                SAFETY: 'Nội dung bị bộ lọc an toàn của Google chặn. Em diễn đạt lại câu hỏi giúp thầy/cô nhé.',
+                RECITATION: 'Câu trả lời bị chặn vì trùng nội dung có bản quyền. Em hỏi theo cách khác nhé.',
+                BLOCKLIST: 'Câu hỏi chứa nội dung bị chặn. Em đổi cách hỏi nhé.',
+                PROHIBITED_CONTENT: 'Câu hỏi chứa nội dung bị chặn. Em đổi cách hỏi nhé.',
+                MAX_TOKENS: 'Câu trả lời bị cắt vì quá dài. Em bấm gửi lại, mình sẽ viết ngắn hơn.'
+            };
+            appendAIChatMessage(blockers[finishReason] || 'Thầy/cô chưa nhận được phản hồi, em thử hỏi lại nhé.', 'assistant', true);
+            return;
+        }
+
+        const parsedReply = extractAIActions(reply);
+        const shownReply = parsedReply.text || (parsedReply.actions.length ? 'Mình đã mở công cụ minh họa cho em rồi nhé 👇' : reply);
+        const replyBubble = appendAIChatMessage(shownReply, 'assistant');
+        if (replyBubble && parsedReply.actions.length) {
+            attachAIActionChips(replyBubble, parsedReply.actions);
+            parsedReply.actions.forEach(runAIAction);
+        }
+        if (replyBubble && (isMath || parsedReply.actions.length)) attachAIFollowUps(replyBubble, question);
+
+        if (finishReason === 'MAX_TOKENS') {
+            appendAIChatMessage('✂️ Câu trả lời bị cắt do giới hạn độ dài. Em nhắn "viết tiếp" để mình làm nốt nhé.', 'assistant', true);
+        } else if (finishReason === 'INTERRUPTED') {
+            appendAIChatMessage('⚠️ Kết nối bị gián đoạn nên câu trả lời có thể chưa đủ. Em nhắn "viết tiếp" nhé.', 'assistant', true);
+        }
+        aiChatHistory.push({ role: 'user', content: question ? question + (images.length ? ` (kèm ${images.length} ảnh)` : '') : `Ảnh đề bài (${images.length} ảnh)` }, { role: 'assistant', content: shownReply });
+        aiLastTurn = { question, hadImages: images.length > 0 };
+        try { EduAIBadges.track('answer', { images: images.length, mode: aiAnswerMode, actions: parsedReply.actions.length }); } catch (_) { }
+    } catch (error) {
+        pending?.parentElement?.remove();
+        if (error?.message === '__AI_STOPPED__') {
+            // Giữ lại phần AI đã viết được trước khi bị dừng
+            const partial = liveStrip(reply);
+            liveRow?.remove();
+            if (partial) {
+                appendAIChatMessage(partial, 'assistant');
+                aiChatHistory.push({ role: 'user', content: question || '(ảnh đề bài)' }, { role: 'assistant', content: partial });
+            }
+            appendAIChatMessage('⏹️ Đã dừng trả lời theo yêu cầu.', 'assistant', true);
+        } else {
+            liveRow?.remove();
+            const reason = error?.message || String(error || '') || 'không rõ nguyên nhân';
+            appendAIChatMessage(`❌ Lỗi kết nối AI: ${reason}`, 'assistant');
+        }
+    } finally {
+        aiAbortController = null;
+        aiStopRequested = false;
+        aiBusy = false;
+        send.classList.remove('hidden');
+        document.getElementById('aiChatStop')?.classList.add('hidden');
+        send.disabled = false;
+        input?.focus();
+    }
+}
