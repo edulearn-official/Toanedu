@@ -129,8 +129,8 @@
         const AI_HISTORY_REPLY_CHARS = 2200;  // cắt bớt câu trả lời cũ quá dài để tiết kiệm token
 
         // Để trống = gọi trực tiếp generativelanguage.googleapis.com từ trình duyệt.
-        // Khi deploy công khai: đặt URL proxy (vd: "/api/gemini") và giữ key ở backend.
-        const GEMINI_PROXY_URL = "/api/gemini";
+        // Khi deploy công khai: đặt URL proxy (vd: "/api/chat") và giữ key ở backend.
+        const GEMINI_PROXY_URL = "/api/chat";
 
         function getGeminiKey() {
             // Ưu tiên sessionStorage để key tự xóa khi đóng tab; dọn key cũ nếu từng lưu ở localStorage
